@@ -64,7 +64,7 @@ jobs:
           tasks: app:assembleOssRelease
           channel: stable
           build-number: '999'
-          sign: 'true'
+          sign: 'false'
 
       - name: Release assets
         run: python3 buildScript/release_assets.py app/build/outputs/apk/oss/release dist stable
