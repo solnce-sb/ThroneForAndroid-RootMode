@@ -19,17 +19,40 @@ jobs:
   release-root:
     name: Build and publish a root-patched release
     runs-on: ubuntu-latest
-    env:
-      SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
-      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Apply root patch
         run: python3 .github/scripts/apply-root-patch.py .
+
+      - name: Cache signing keystore
+        id: keystore-cache
+        uses: actions/cache@v4
+        with:
+          path: root-signing.keystore
+          key: throne-root-signing-keystore-v1
+
+      - name: Prepare signing key
+        run: |
+          set -euo pipefail
+          KEYTOOL="${JAVA_HOME:+$JAVA_HOME/bin/}keytool"
+          if [ ! -f root-signing.keystore ]; then
+            echo "Generating new root signing keystore..."
+            "$KEYTOOL" -genkeypair \
+              -keystore root-signing.keystore \
+              -storepass throne-root-pass \
+              -keypass throne-root-pass \
+              -alias throne-root \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Throne Root, OU=Root, O=Root, L=Root, ST=Root, C=US"
+          fi
+          echo "SIGNING_KEYSTORE_B64=$(base64 -w 0 root-signing.keystore)" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASSWORD=throne-root-pass" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=throne-root" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_PASSWORD=throne-root-pass" >> "$GITHUB_ENV"
 
       - name: Version
         id: version
@@ -64,7 +87,7 @@ jobs:
           tasks: app:assembleOssRelease
           channel: stable
           build-number: '999'
-          sign: 'false'
+          sign: 'true'
 
       - name: Release assets
         run: python3 buildScript/release_assets.py app/build/outputs/apk/oss/release dist stable
